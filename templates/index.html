@@ -19,7 +19,7 @@
       --hl: rgba(229, 185, 92, 0.14);
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 92px; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 130px; }
 
     header {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
@@ -230,25 +230,88 @@
       margin-bottom: 10px;
     }
 
+    /* High-visibility Bottom Accusation Bar */
     .accuse-bar {
-      position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
-      background: var(--surface); border-top: 1px solid var(--border);
-      padding: 12px 20px; box-shadow: 0 -6px 24px rgba(0,0,0,0.45);
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      background: #232330;
+      border-top: 3px solid var(--gold);
+      padding: 14px 20px;
+      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.7);
+    }
+    .accuse-header {
+      max-width: 1240px;
+      margin: 0 auto 8px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--gold);
     }
     .accuse-inner {
-      max-width: 1240px; margin: 0 auto;
-      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      max-width: 1240px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
     }
     select {
-      background: #111116; color: var(--text); border: 1px solid var(--border);
-      padding: 9px 12px; border-radius: 7px; flex: 1; min-width: 140px; font-size: 0.88rem;
+      background: #121218;
+      color: var(--text);
+      border: 1.5px solid #45455c;
+      padding: 10px 12px;
+      border-radius: 8px;
+      flex: 1;
+      min-width: 150px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    select:focus, select:hover {
+      border-color: var(--gold);
+      outline: none;
+    }
+    .accuse-btn {
+      background: var(--gold);
+      color: #111;
+      border: none;
+      padding: 11px 22px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 2px 10px rgba(229, 185, 92, 0.35);
+    }
+    .accuse-btn:hover {
+      background: #f0ca75;
     }
     .result-banner {
-      max-width: 1240px; margin: 8px auto 0; padding: 8px 12px;
-      border-radius: 7px; font-size: 0.88rem; font-weight: 600; display: none;
+      max-width: 1240px;
+      margin: 10px auto 0;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      display: none;
     }
-    .result-banner.ok { display: block; background: #143624; border: 1px solid var(--ok); color: #bff7d7; }
-    .result-banner.bad { display: block; background: #3b1919; border: 1px solid var(--accent); color: #ffc2c2; }
+    .result-banner.ok {
+      display: block;
+      background: #143624;
+      border: 1.5px solid var(--ok);
+      color: #bff7d7;
+    }
+    .result-banner.bad {
+      display: block;
+      background: #3b1919;
+      border: 1.5px solid var(--accent);
+      color: #ffc2c2;
+    }
   </style>
 </head>
 <body>
@@ -289,12 +352,13 @@
   </main>
 
   <div class="accuse-bar">
+    <div class="accuse-header">⚖️ Make Your Accusation — Who did it?</div>
     <div class="accuse-inner">
       <select id="sel-murderer" title="Suspect"></select>
       <select id="sel-weapon" title="Weapon"></select>
       <select id="sel-location" title="Location"></select>
       <select id="sel-motive" title="Motive" style="display:none;"></select>
-      <button class="primary" onclick="submitAccusation()">Make Accusation</button>
+      <button class="accuse-btn" onclick="submitAccusation()">Solve Case</button>
     </div>
     <div id="result" class="result-banner"></div>
   </div>
@@ -319,6 +383,7 @@
     let undoStack = [];
     let gridState = {};
     let ruledOutIds = new Set();
+    let doneClues = new Set();
 
     function snapshotState() {
       return JSON.stringify(gridState);
@@ -341,11 +406,221 @@
     }
 
     function refreshBlockDOM(blockKey) {
-      document.querySelectorAll(`td.cell[data-block="${blockKey}"]`).forEach(td => { const r = Number(td.dataset.br); const c = Number(td.dataset.bc); applyCellVisual(td, gridState[blockKey][r][c]); }); }  function updateAutoCross(blockKey, r, c, delta) { const n = gridState[blockKey].length; for (let j = 0; j < n; j++) { if (j !== c) { gridState[blockKey][r][j].autoCount = Math.max(0, gridState[blockKey][r][j].autoCount + delta); } } for (let i = 0; i < n; i++) { if (i !== r) { gridState[blockKey][i][c].autoCount = Math.max(0, gridState[blockKey][i][c].autoCount + delta); } } }  function handleCellClick(blockKey, r, c) { undoStack.push(snapshotState()); const cell = gridState[blockKey][r][c]; const prev = cell.manual; const next = (prev + 1) % 3; const autoOn = document.getElementById('auto-cross').checked;  if (prev === 2) updateAutoCross(blockKey, r, c, -1); cell.manual = next; if (next === 2 && autoOn) updateAutoCross(blockKey, r, c, 1);  refreshBlockDOM(blockKey); }  function undoMove() { if (!undoStack.length) return; gridState = JSON.parse(undoStack.pop()); Object.keys(gridState).forEach(refreshBlockDOM); }  function resetGrids() { undoStack.push(snapshotState()); Object.keys(gridState).forEach(key => { const n = gridState[key].length; for (let r = 0; r < n; r++) { for (let c = 0; c < n; c++) { gridState[key][r][c] = { manual: 0, autoCount: 0 }; } } refreshBlockDOM(key); }); }  function highlightGlobalCross(globalR, globalC, on) { document.querySelectorAll(`[data-gr="${globalR}"], [data-gc="${globalC}"]`).forEach(el => { el.classList.toggle('hl', on); }); }  function buildUnifiedGrid(p) { const n = p.size; const container = document.getElementById('unified-grid'); container.innerHTML = ''; gridState = {};  const colGroups = [ { key: 'L', label: 'Locations', items: p.locations, icoCat: 2 }, { key: 'W', label: 'Weapons', items: p.weapons, icoCat: 1 } ]; const rowGroups = [ { key: 'S', label: 'Suspects', items: p.suspects, icoCat: 0 }, { key: 'W', label: 'Weapons', items: p.weapons, icoCat: 1 } ]; if (p.use_motives) { colGroups.push({ key: 'M', label: 'Motives', items: p.motives, icoCat: 3 }); rowGroups.push({ key: 'M', label: 'Motives', items: p.motives, icoCat: 3 }); }  rowGroups.forEach((rg, ri) => { colGroups.forEach((cg, ci) => { if (ri + ci < colGroups.length) { const bKey = `${rg.key}_${cg.key}`; gridState[bKey] = Array.from({ length: n }, () => Array.from({ length: n }, () => ({ manual: 0, autoCount: 0 })) ); } }); });  const tbl = document.createElement('table'); tbl.className = 'murdle-grid';  const grpTr = document.createElement('tr'); const corner0 = document.createElement('th'); corner0.className = 'empty'; grpTr.appendChild(corner0); colGroups.forEach(cg => { const th = document.createElement('th'); th.className = 'group-lbl'; th.colSpan = n; th.textContent = cg.label; grpTr.appendChild(th); }); tbl.appendChild(grpTr);  const iconTr = document.createElement('tr'); const corner1 = document.createElement('th'); corner1.className = 'empty'; iconTr.appendChild(corner1); colGroups.forEach((cg, ci) => { cg.items.forEach((item, c) => { const globalC = ci * n + c; const th = document.createElement('th'); th.className = 'icon-hdr' + (c === 0 ? ' group-left' : ''); th.dataset.gc = globalC; th.title = item.name || `${item.sentiment}: ${item.text}`; th.textContent = getIcon(item, cg.icoCat); iconTr.appendChild(th); }); }); tbl.appendChild(iconTr);  rowGroups.forEach((rg, ri) => { rg.items.forEach((rowItem, r) => { const globalR = ri * n + r; const tr = document.createElement('tr');  const rth = document.createElement('th'); rth.className = 'icon-hdr' + (r === 0 ? ' group-top' : ''); rth.dataset.gr = globalR; rth.title = rowItem.name || `${rowItem.sentiment}: ${rowItem.text}`; rth.textContent = getIcon(rowItem, rg.icoCat); tr.appendChild(rth);  colGroups.forEach((cg, ci) => { const validBlock = (ri + ci < colGroups.length); cg.items.forEach((_, c) => { const globalC = ci * n + c; const td = document.createElement('td');  if (!validBlock) { td.className = 'empty'; tr.appendChild(td); return; }  const bKey = `${rg.key}_${cg.key}`; td.className = 'cell'; if (r === 0) td.classList.add('blk-top'); if (c === 0) td.classList.add('blk-left'); if (c === n - 1) td.classList.add('blk-right'); if (r === n - 1) td.classList.add('blk-bottom');  td.dataset.block = bKey; td.dataset.br = r; td.dataset.bc = c; td.dataset.gr = globalR; td.dataset.gc = globalC;  td.onclick = () => handleCellClick(bKey, r, c); td.onmouseenter = () => highlightGlobalCross(globalR, globalC, true); td.onmouseleave = () => highlightGlobalCross(globalR, globalC, false);  tr.appendChild(td); }); });  tbl.appendChild(tr); }); });  container.appendChild(tbl); renderLegend(p); }  function renderLegend(p) { const leg = document.getElementById('legend'); leg.innerHTML = ''; const groups = [ { title: 'Suspects', items: p.suspects, icoCat: 0, label: i => i.name }, { title: 'Weapons', items: p.weapons, icoCat: 1, label: i => i.name }, { title: 'Locations', items: p.locations, icoCat: 2, label: i => i.name } ]; if (p.use_motives) { groups.push({ title: 'Motives', items: p.motives, icoCat: 3, label: i => i.sentiment }); } groups.forEach(g => { const col = document.createElement('div'); col.className = 'legend-col'; col.innerHTML = `<h5>${g.title}</h5>`;
+      document.querySelectorAll(`td.cell[data-block="${blockKey}"]`).forEach(td => {
+        const r = Number(td.dataset.br);
+        const c = Number(td.dataset.bc);
+        applyCellVisual(td, gridState[blockKey][r][c]);
+      });
+    }
+
+    function updateAutoCross(blockKey, r, c, delta) {
+      const n = gridState[blockKey].length;
+      for (let j = 0; j < n; j++) {
+        if (j !== c) {
+          gridState[blockKey][r][j].autoCount = Math.max(0, gridState[blockKey][r][j].autoCount + delta);
+        }
+      }
+      for (let i = 0; i < n; i++) {
+        if (i !== r) {
+          gridState[blockKey][i][c].autoCount = Math.max(0, gridState[blockKey][i][c].autoCount + delta);
+        }
+      }
+    }
+
+    function handleCellClick(blockKey, r, c) {
+      undoStack.push(snapshotState());
+      const cell = gridState[blockKey][r][c];
+      const prev = cell.manual;
+      const next = (prev + 1) % 3;
+      const autoOn = document.getElementById('auto-cross').checked;
+
+      if (prev === 2) updateAutoCross(blockKey, r, c, -1);
+      cell.manual = next;
+      if (next === 2 && autoOn) updateAutoCross(blockKey, r, c, 1);
+
+      refreshBlockDOM(blockKey);
+    }
+
+    function undoMove() {
+      if (!undoStack.length) return;
+      gridState = JSON.parse(undoStack.pop());
+      Object.keys(gridState).forEach(refreshBlockDOM);
+    }
+
+    function resetGrids() {
+      undoStack.push(snapshotState());
+      Object.keys(gridState).forEach(key => {
+        const n = gridState[key].length;
+        for (let r = 0; r < n; r++) {
+          for (let c = 0; c < n; c++) {
+            gridState[key][r][c] = { manual: 0, autoCount: 0 };
+          }
+        }
+        refreshBlockDOM(key);
+      });
+    }
+
+    function highlightGlobalCross(globalR, globalC, on) {
+      document.querySelectorAll(`[data-gr="${globalR}"], [data-gc="${globalC}"]`).forEach(el => {
+        el.classList.toggle('hl', on);
+      });
+    }
+
+    function buildUnifiedGrid(p) {
+      const n = p.size;
+      const container = document.getElementById('unified-grid');
+      container.innerHTML = '';
+      gridState = {};
+
+      const colGroups = [
+        { key: 'L', label: 'Locations', items: p.locations, icoCat: 2 },
+        { key: 'W', label: 'Weapons', items: p.weapons, icoCat: 1 }
+      ];
+      const rowGroups = [
+        { key: 'S', label: 'Suspects', items: p.suspects, icoCat: 0 },
+        { key: 'W', label: 'Weapons', items: p.weapons, icoCat: 1 }
+      ];
+      if (p.use_motives) {
+        colGroups.push({ key: 'M', label: 'Motives', items: p.motives, icoCat: 3 });
+        rowGroups.push({ key: 'M', label: 'Motives', items: p.motives, icoCat: 3 });
+      }
+
+      rowGroups.forEach((rg, ri) => {
+        colGroups.forEach((cg, ci) => {
+          if (ri + ci < colGroups.length) {
+            const bKey = `${rg.key}_${cg.key}`;
+            gridState[bKey] = Array.from({ length: n }, () =>
+              Array.from({ length: n }, () => ({ manual: 0, autoCount: 0 }))
+            );
+          }
+        });
+      });
+
+      const tbl = document.createElement('table');
+      tbl.className = 'murdle-grid';
+
+      const grpTr = document.createElement('tr');
+      const corner0 = document.createElement('th');
+      corner0.className = 'empty';
+      grpTr.appendChild(corner0);
+      colGroups.forEach(cg => {
+        const th = document.createElement('th');
+        th.className = 'group-lbl';
+        th.colSpan = n;
+        th.textContent = cg.label;
+        grpTr.appendChild(th);
+      });
+      tbl.appendChild(grpTr);
+
+      const iconTr = document.createElement('tr');
+      const corner1 = document.createElement('th');
+      corner1.className = 'empty';
+      iconTr.appendChild(corner1);
+      colGroups.forEach((cg, ci) => {
+        cg.items.forEach((item, c) => {
+          const globalC = ci * n + c;
+          const th = document.createElement('th');
+          th.className = 'icon-hdr' + (c === 0 ? ' group-left' : '');
+          th.dataset.gc = globalC;
+          th.title = item.name || `${item.sentiment}: ${item.text}`;
+          th.textContent = getIcon(item, cg.icoCat);
+          iconTr.appendChild(th);
+        });
+      });
+      tbl.appendChild(iconTr);
+
+      rowGroups.forEach((rg, ri) => {
+        rg.items.forEach((rowItem, r) => {
+          const globalR = ri * n + r;
+          const tr = document.createElement('tr');
+
+          const rth = document.createElement('th');
+          rth.className = 'icon-hdr' + (r === 0 ? ' group-top' : '');
+          rth.dataset.gr = globalR;
+          rth.title = rowItem.name || `${rowItem.sentiment}: ${rowItem.text}`;
+          rth.textContent = getIcon(rowItem, rg.icoCat);
+          tr.appendChild(rth);
+
+          colGroups.forEach((cg, ci) => {
+            const validBlock = (ri + ci < colGroups.length);
+            cg.items.forEach((_, c) => {
+              const globalC = ci * n + c;
+              const td = document.createElement('td');
+
+              if (!validBlock) {
+                td.className = 'empty';
+                tr.appendChild(td);
+                return;
+              }
+
+              const bKey = `${rg.key}_${cg.key}`;
+              td.className = 'cell';
+              if (r === 0) td.classList.add('blk-top');
+              if (c === 0) td.classList.add('blk-left');
+              if (c === n - 1) td.classList.add('blk-right');
+              if (r === n - 1) td.classList.add('blk-bottom');
+
+              td.dataset.block = bKey;
+              td.dataset.br = r;
+              td.dataset.bc = c;
+              td.dataset.gr = globalR;
+              td.dataset.gc = globalC;
+
+              td.onclick = () => handleCellClick(bKey, r, c);
+              td.onmouseenter = () => highlightGlobalCross(globalR, globalC, true);
+              td.onmouseleave = () => highlightGlobalCross(globalR, globalC, false);
+
+              tr.appendChild(td);
+            });
+          });
+
+          tbl.appendChild(tr);
+        });
+      });
+
+      container.appendChild(tbl);
+      renderLegend(p);
+    }
+
+    function renderLegend(p) {
+      const leg = document.getElementById('legend');
+      leg.innerHTML = '';
+      const groups = [
+        { title: 'Suspects', items: p.suspects, icoCat: 0, label: i => i.name },
+        { title: 'Weapons', items: p.weapons, icoCat: 1, label: i => i.name },
+        { title: 'Locations', items: p.locations, icoCat: 2, label: i => i.name }
+      ];
+      if (p.use_motives) {
+        groups.push({ title: 'Motives', items: p.motives, icoCat: 3, label: i => i.sentiment });
+      }
+      groups.forEach(g => {
+        const col = document.createElement('div');
+        col.className = 'legend-col';
+        col.innerHTML = `<h5>${g.title}</h5>`;
         g.items.forEach(item => {
           const row = document.createElement('div');
           row.className = 'legend-item';
-          row.innerHTML = `<span class="ico">${getIcon(item, g.icoCat)}</span><span>${g.label(item)}</span>`; col.appendChild(row); }); leg.appendChild(col); }); }  function renderTabs() { const tabsEl = document.getElementById('tabs'); const tabs = [ { id: 'case', label: 'Case & Clues' }, { id: 'suspects', label: 'Suspects' }, { id: 'weapons', label: 'Weapons' }, { id: 'locations', label: 'Locations' } ]; if (currentPuzzle.use_motives) tabs.push({ id: 'motives', label: 'Motives' });  tabsEl.innerHTML = ''; tabs.forEach(t => { const btn = document.createElement('button'); btn.className = `tab ${activeTab === t.id ? 'active' : ''}`;
+          row.innerHTML = `<span class="ico">${getIcon(item, g.icoCat)}</span><span>${g.label(item)}</span>`;
+          col.appendChild(row);
+        });
+        leg.appendChild(col);
+      });
+    }
+
+    function renderTabs() {
+      const tabsEl = document.getElementById('tabs');
+      const tabs = [
+        { id: 'case', label: 'Case & Clues' },
+        { id: 'suspects', label: 'Suspects' },
+        { id: 'weapons', label: 'Weapons' },
+        { id: 'locations', label: 'Locations' }
+      ];
+      if (currentPuzzle.use_motives) tabs.push({ id: 'motives', label: 'Motives' });
+
+      tabsEl.innerHTML = '';
+      tabs.forEach(t => {
+        const btn = document.createElement('button');
+        btn.className = `tab ${activeTab === t.id ? 'active' : ''}`;
         btn.textContent = t.label;
         btn.onclick = () => { activeTab = t.id; renderTabs(); renderTabContent(); };
         tabsEl.appendChild(btn);
@@ -400,7 +675,48 @@
         ul.className = 'clue-list';
         p.clues.forEach((c, i) => {
           const li = document.createElement('li');
-          li.innerHTML = `<span class="clue-num">${i + 1}.</span><span>${c}</span>`; li.onclick = () => li.classList.toggle('done'); ul.appendChild(li); }); box.appendChild(ul);  if (p.use_liar && p.statements.length) { const slbl = document.createElement('div'); slbl.className = 'section-label'; slbl.textContent = 'Suspect Statements (1 Liar, Others Tell the Truth)'; box.appendChild(slbl); p.statements.forEach(s => { const d = document.createElement('div'); d.className = 'stmt'; d.innerHTML = `<b>${s.suspect}:</b> "${s.text}"`; box.appendChild(d); }); } return; }  const hint = document.createElement('div'); hint.className = 'dossier-hint'; hint.textContent = 'Click any card to mark or unmark it as ruled out.'; box.appendChild(hint);  const grid = document.createElement('div'); grid.className = 'dossier-grid';  if (activeTab === 'suspects') { p.suspects.forEach(s => { grid.appendChild(makeDossierCard({ id: s.id, icon: getIcon(s, 0), title: s.name, subtitle: 'Suspect', badges: [`${s.hair} hair`, `${s.eyes} eyes`, s.height, `${s.handed}-handed`],
+          if (doneClues.has(i)) li.classList.add('done');
+          li.innerHTML = `<span class="clue-num">${i + 1}.</span><span>${c}</span>`;
+          li.onclick = () => {
+            if (doneClues.has(i)) doneClues.delete(i);
+            else doneClues.add(i);
+            li.classList.toggle('done');
+          };
+          ul.appendChild(li);
+        });
+        box.appendChild(ul);
+
+        if (p.use_liar && p.statements.length) {
+          const slbl = document.createElement('div');
+          slbl.className = 'section-label';
+          slbl.textContent = 'Suspect Statements (1 Liar, Others Tell the Truth)';
+          box.appendChild(slbl);
+          p.statements.forEach(s => {
+            const d = document.createElement('div');
+            d.className = 'stmt';
+            d.innerHTML = `<b>${s.suspect}:</b> "${s.text}"`;
+            box.appendChild(d);
+          });
+        }
+        return;
+      }
+
+      const hint = document.createElement('div');
+      hint.className = 'dossier-hint';
+      hint.textContent = 'Click any card to mark or unmark it as ruled out.';
+      box.appendChild(hint);
+
+      const grid = document.createElement('div');
+      grid.className = 'dossier-grid';
+
+      if (activeTab === 'suspects') {
+        p.suspects.forEach(s => {
+          grid.appendChild(makeDossierCard({
+            id: s.id,
+            icon: getIcon(s, 0),
+            title: s.name,
+            subtitle: 'Suspect',
+            badges: [`${s.hair} hair`, `${s.eyes} eyes`, s.height, `${s.handed}-handed`],
             bio: s.bio
           }));
         });
@@ -423,7 +739,18 @@
             title: l.name,
             subtitle: 'Location',
             badges: [l.setting],
-            bio: `Atmosphere: ${l.vibe}.` })); }); } else if (activeTab === 'motives') { p.motives.forEach(m => { grid.appendChild(makeDossierCard({ id: m.id, icon: getIcon(m, 3), title: m.sentiment, subtitle: 'Motive / Sentiment', badges: [], bio: `Motive: ${m.text}.`
+            bio: `Atmosphere: ${l.vibe}.`
+          }));
+        });
+      } else if (activeTab === 'motives') {
+        p.motives.forEach(m => {
+          grid.appendChild(makeDossierCard({
+            id: m.id,
+            icon: getIcon(m, 3),
+            title: m.sentiment,
+            subtitle: 'Motive / Sentiment',
+            badges: [],
+            bio: `Motive: ${m.text}.`
           }));
         });
       }
@@ -436,9 +763,16 @@
       activeTab = 'case';
       undoStack = [];
       ruledOutIds = new Set();
+      doneClues = new Set();
 
       ['easy', 'medium', 'hard'].forEach(d => {
-        document.getElementById(`btn-${d}`).classList.toggle('active', d === diff); }); const resBanner = document.getElementById('result'); resBanner.className = 'result-banner'; resBanner.textContent = '';  const res = await fetch(`/api/puzzle?difficulty=${diff}`);
+        document.getElementById(`btn-${d}`).classList.toggle('active', d === diff);
+      });
+      const resBanner = document.getElementById('result');
+      resBanner.className = 'result-banner';
+      resBanner.textContent = '';
+
+      const res = await fetch(`/api/puzzle?difficulty=${diff}`);
       const p = await res.json();
       currentPuzzle = p;
 
@@ -456,13 +790,13 @@
           sel.appendChild(opt);
         });
       };
-      fill('sel-murderer', p.suspects, 'name', i => `${getIcon(i, 0)}${i.name}`);
-      fill('sel-weapon', p.weapons, 'name', i => `${getIcon(i, 1)}${i.name}`);
-      fill('sel-location', p.locations, 'name', i => `${getIcon(i, 2)}${i.name}`);
+      fill('sel-murderer', p.suspects, 'name', i => `${getIcon(i, 0)} ${i.name}`);
+      fill('sel-weapon', p.weapons, 'name', i => `${getIcon(i, 1)} ${i.name}`);
+      fill('sel-location', p.locations, 'name', i => `${getIcon(i, 2)} ${i.name}`);
       const motiveSel = document.getElementById('sel-motive');
       if (p.use_motives) {
         motiveSel.style.display = 'inline-block';
-        fill('sel-motive', p.motives, 'text', i => `${getIcon(i, 3)}${i.sentiment}`);
+        fill('sel-motive', p.motives, 'text', i => `${getIcon(i, 3)} ${i.sentiment}`);
       } else {
         motiveSel.style.display = 'none';
       }
@@ -485,13 +819,13 @@
       const data = await res.json();
       const box = document.getElementById('result');
       const s = data.solution;
-      const motiveStr = s.motive ? ` (${s.sentiment}:${s.motive})` : '';
+      const motiveStr = s.motive ? ` (${s.sentiment}: ${s.motive})` : '';
       if (data.correct) {
         box.className = 'result-banner ok';
-        box.textContent = `✓ Case Solved! ${s.murderer} did it with the${s.weapon} in ${s.location}${motiveStr}.`;
+        box.textContent = `✓ Case Solved! ${s.murderer} did it with the ${s.weapon} in ${s.location}${motiveStr}.`;
       } else {
         box.className = 'result-banner bad';
-        box.textContent = `✕ Not quite! The culprit was ${s.murderer} with the${s.weapon} in ${s.location}${motiveStr}.`;
+        box.textContent = `✕ Not quite! The culprit was ${s.murderer} with the ${s.weapon} in ${s.location}${motiveStr}.`;
       }
     }
 
