@@ -262,7 +262,7 @@
     select {
       background: #121218;
       color: var(--text);
-      border: 1.5px solid #45455c;
+      border: 2px solid #45455c;
       padding: 10px 12px;
       border-radius: 8px;
       flex: 1;
@@ -270,10 +270,30 @@
       font-size: 0.9rem;
       font-weight: 600;
       cursor: pointer;
+      transition: background 0.25s, border-color 0.25s, color 0.25s, box-shadow 0.25s, transform 0.25s;
     }
     select:focus, select:hover {
       border-color: var(--gold);
       outline: none;
+    }
+    select.is-correct {
+      background: #143624;
+      border-color: var(--ok);
+      color: #bff7d7;
+      box-shadow: 0 0 12px rgba(52, 199, 123, 0.45);
+      animation: flipPop 0.35s ease;
+    }
+    select.is-wrong {
+      background: #3b1919;
+      border-color: var(--accent);
+      color: #ffc2c2;
+      box-shadow: 0 0 12px rgba(224, 82, 82, 0.45);
+      animation: flipPop 0.35s ease;
+    }
+    @keyframes flipPop {
+      0% { transform: rotateX(0deg); }
+      50% { transform: rotateX(90deg); }
+      100% { transform: rotateX(0deg); }
     }
     .accuse-btn {
       background: var(--gold);
@@ -291,27 +311,84 @@
     .accuse-btn:hover {
       background: #f0ca75;
     }
-    .result-banner {
-      max-width: 1240px;
-      margin: 10px auto 0;
-      padding: 10px 14px;
-      border-radius: 8px;
-      font-size: 0.92rem;
-      font-weight: 700;
+
+    /* Case Solved Popup Card */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 10, 14, 0.78);
+      backdrop-filter: blur(4px);
       display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 20px;
     }
-    .result-banner.ok {
-      display: block;
-      background: #143624;
-      border: 1.5px solid var(--ok);
-      color: #bff7d7;
+    .modal-overlay.show {
+      display: flex;
+      animation: fadeIn 0.25s ease;
     }
-    .result-banner.bad {
-      display: block;
-      background: #3b1919;
-      border: 1.5px solid var(--accent);
-      color: #ffc2c2;
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
     }
+    .modal-card {
+      background: #1d1d27;
+      border: 2px solid var(--ok);
+      border-radius: 16px;
+      padding: 28px 32px;
+      max-width: 440px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+    }
+    .modal-badge {
+      font-size: 2.6rem;
+      margin-bottom: 6px;
+    }
+    .modal-title {
+      margin: 0 0 8px;
+      font-size: 1.7rem;
+      font-weight: 800;
+      color: var(--ok);
+      letter-spacing: 0.5px;
+    }
+    .modal-sub {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 0.98rem;
+      line-height: 1.5;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .modal-btn {
+      padding: 11px 20px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1.5px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      min-width: 96px;
+    }
+    .modal-btn.easy:hover { border-color: var(--ok); color: var(--ok); }
+    .modal-btn.medium:hover { border-color: var(--gold); color: var(--gold); }
+    .modal-btn.hard:hover { border-color: var(--accent); color: var(--accent); }
+    .modal-close {
+      margin-top: 16px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 0.8rem;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .modal-close:hover { color: var(--text); }
   </style>
 </head>
 <body>
@@ -360,7 +437,21 @@
       <select id="sel-motive" title="Motive" style="display:none;"></select>
       <button class="accuse-btn" onclick="submitAccusation()">Solve Case</button>
     </div>
-    <div id="result" class="result-banner"></div>
+  </div>
+
+  <!-- Case Solved Popup -->
+  <div id="solved-modal" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-badge">🎉</div>
+      <h2 class="modal-title">Case Solved!</h2>
+      <p class="modal-sub">You cracked the mystery. Onto a new one?</p>
+      <div class="modal-actions">
+        <button class="modal-btn easy" onclick="startNewFromModal('easy')">Easy</button>
+        <button class="modal-btn medium" onclick="startNewFromModal('medium')">Medium</button>
+        <button class="modal-btn hard" onclick="startNewFromModal('hard')">Hard</button>
+      </div>
+      <button class="modal-close" onclick="closeSolvedModal()">Stay on this board</button>
+    </div>
   </div>
 
   <script>
@@ -384,6 +475,24 @@
     let gridState = {};
     let ruledOutIds = new Set();
     let doneClues = new Set();
+
+    function clearSelectStatus(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('is-correct', 'is-wrong');
+    }
+
+    function clearAllSelectStatuses() {
+      ['sel-murderer', 'sel-weapon', 'sel-location', 'sel-motive'].forEach(clearSelectStatus);
+    }
+
+    function closeSolvedModal() {
+      document.getElementById('solved-modal').classList.remove('show');
+    }
+
+    function startNewFromModal(diff) {
+      closeSolvedModal();
+      loadPuzzle(diff);
+    }
 
     function snapshotState() {
       return JSON.stringify(gridState);
@@ -764,13 +873,12 @@
       undoStack = [];
       ruledOutIds = new Set();
       doneClues = new Set();
+      clearAllSelectStatuses();
+      closeSolvedModal();
 
       ['easy', 'medium', 'hard'].forEach(d => {
         document.getElementById(`btn-${d}`).classList.toggle('active', d === diff);
       });
-      const resBanner = document.getElementById('result');
-      resBanner.className = 'result-banner';
-      resBanner.textContent = '';
 
       const res = await fetch(`/api/puzzle?difficulty=${diff}`);
       const p = await res.json();
@@ -789,6 +897,7 @@
           opt.textContent = labelFn(i);
           sel.appendChild(opt);
         });
+        sel.onchange = () => clearSelectStatus(id);
       };
       fill('sel-murderer', p.suspects, 'name', i => `${getIcon(i, 0)} ${i.name}`);
       fill('sel-weapon', p.weapons, 'name', i => `${getIcon(i, 1)} ${i.name}`);
@@ -800,6 +909,13 @@
       } else {
         motiveSel.style.display = 'none';
       }
+    }
+
+    function flipField(id, isRight) {
+      const el = document.getElementById(id);
+      el.classList.remove('is-correct', 'is-wrong');
+      void el.offsetWidth; // restart flip animation on repeated guesses
+      el.classList.add(isRight ? 'is-correct' : 'is-wrong');
     }
 
     async function submitAccusation() {
@@ -817,15 +933,24 @@
         body: JSON.stringify(body)
       });
       const data = await res.json();
-      const box = document.getElementById('result');
       const s = data.solution;
-      const motiveStr = s.motive ? ` (${s.sentiment}: ${s.motive})` : '';
-      if (data.correct) {
-        box.className = 'result-banner ok';
-        box.textContent = `✓ Case Solved! ${s.murderer} did it with the ${s.weapon} in ${s.location}${motiveStr}.`;
-      } else {
-        box.className = 'result-banner bad';
-        box.textContent = `✕ Not quite! The culprit was ${s.murderer} with the ${s.weapon} in ${s.location}${motiveStr}.`;
+
+      const mOk = body.murderer === s.murderer;
+      const wOk = body.weapon === s.weapon;
+      const lOk = body.location === s.location;
+      const motOk = !currentPuzzle.use_motives || body.motive === s.motive;
+
+      flipField('sel-murderer', mOk);
+      flipField('sel-weapon', wOk);
+      flipField('sel-location', lOk);
+      if (currentPuzzle.use_motives) {
+        flipField('sel-motive', motOk);
+      }
+
+      if (mOk && wOk && lOk && motOk) {
+        setTimeout(() => {
+          document.getElementById('solved-modal').classList.add('show');
+        }, 420);
       }
     }
 
