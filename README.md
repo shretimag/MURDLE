@@ -4,7 +4,7 @@ A murder mystery logic puzzle game inspired by *Murdle*! Every click generates a
 
 ## 🎮 How to Play (No Coding Needed!)
 
-> **Live Link:** `https://your-app-name.onrender.com` *(Replace this with your Render link once deployed!)*
+> **Live Link:** `[https://your-app-name.onrender.com](https://murdle-ggqr.onrender.com)` *(Replace this with your Render link once deployed!)*
 
 1. **Pick a difficulty** at the top: **Easy**, **Medium**, or **Hard**.
 2. **Read the Case File & Clues** on the right. Click any clue to cross it off once you've used it.
