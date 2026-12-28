@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Murdle Local</title>
+  <style>
+    :root {
+      --bg: #111116;
+      --surface: #1b1b23;
+      --surface-2: #242430;
+      --border: #2f2f3f;
+      --block-border: #686884;
+      --text: #f3f3f7;
+      --muted: #9898a8;
+      --accent: #e05252;
+      --gold: #e5b95c;
+      --ok: #34c77b;
+      --hl: rgba(229, 185, 92, 0.14);
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 92px; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 14px 24px; background: var(--surface); border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 10;
+    }
+    h1 { margin: 0; font-size: 1.35rem; letter-spacing: 1.5px; font-weight: 800; }
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      padding: 7px 14px; border-radius: 7px; cursor: pointer; font-weight: 600; font-size: 0.85rem;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    button:hover { border-color: var(--gold); }
+    button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary { background: var(--gold); color: #111; border-color: var(--gold); }
+    button.ghost { background: transparent; color: var(--muted); }
+    button.ghost:hover { color: var(--text); }
+
+    .layout {
+      max-width: 1240px; margin: 22px auto; padding: 0 20px;
+      display: grid; grid-template-columns: 1.2fr 1fr; gap: 22px; align-items: start;
+    }
+    @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 18px;
+    }
+
+    .grid-toolbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border);
+    }
+    .grid-toolbar-left { display: flex; align-items: center; gap: 12px; font-size: 0.82rem; color: var(--muted); }
+    .grid-toolbar-right { display: flex; gap: 8px; }
+    .toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text); font-size: 0.82rem; }
+    .toggle input { accent-color: var(--gold); cursor: pointer; }
+
+    .unified-wrap { overflow-x: auto; display: flex; justify-content: center; padding: 6px 0; }
+    table.murdle-grid { border-collapse: collapse; user-select: none; }
+    table.murdle-grid th, table.murdle-grid td {
+      width: 44px; height: 44px; text-align: center; vertical-align: middle; padding: 0;
+    }
+    table.murdle-grid th.empty, table.murdle-grid td.empty {
+      border: none; background: transparent;
+    }
+    table.murdle-grid th.group-lbl {
+      height: 24px; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.8px;
+      color: var(--gold); font-weight: 700; border: none; padding-bottom: 4px;
+    }
+    table.murdle-grid th.icon-hdr {
+      font-size: 1.35rem; background: #15151c; border: 1px solid var(--border);
+      cursor: help; transition: background 0.1s;
+    }
+    table.murdle-grid th.icon-hdr.group-left { border-left: 2px solid var(--block-border); }
+    table.murdle-grid th.icon-hdr.group-top { border-top: 2px solid var(--block-border); }
+    table.murdle-grid th.icon-hdr.hl { background: rgba(229, 185, 92, 0.25); }
+
+    table.murdle-grid td.cell {
+      background: #15151c; border: 1px solid var(--border);
+      cursor: pointer; font-size: 1.15rem; font-weight: 700;
+      transition: background 0.1s;
+    }
+    table.murdle-grid td.cell.blk-top { border-top: 2px solid var(--block-border); }
+    table.murdle-grid td.cell.blk-left { border-left: 2px solid var(--block-border); }
+    table.murdle-grid td.cell.blk-right { border-right: 2px solid var(--block-border); }
+    table.murdle-grid td.cell.blk-bottom { border-bottom: 2px solid var(--block-border); }
+
+    table.murdle-grid td.cell.hl { background: var(--hl); }
+    table.murdle-grid td.cell:hover { background: rgba(229, 185, 92, 0.28); }
+    table.murdle-grid td.cell.state-x { color: #e06c75; }
+    table.murdle-grid td.cell.state-auto-x { color: rgba(224, 108, 117, 0.42); }
+    table.murdle-grid td.cell.state-check {
+      color: var(--ok); background: rgba(52, 199, 123, 0.14);
+    }
+
+    .legend {
+      margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px;
+      font-size: 0.78rem;
+    }
+    .legend-col h5 {
+      margin: 0 0 6px; font-size: 0.7rem; text-transform: uppercase;
+      letter-spacing: 0.8px; color: var(--gold);
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; margin: 3px 0; color: #dddde6; }
+    .legend-item .ico { font-size: 1rem; width: 20px; text-align: center; }
+
+    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 14px; flex-wrap: wrap; }
+    .tab {
+      background: transparent; border: none; border-bottom: 2px solid transparent;
+      border-radius: 0; color: var(--muted); padding: 8px 12px; font-size: 0.85rem;
+    }
+    .tab:hover { color: var(--text); border-color: transparent; }
+    .tab.active { color: var(--gold); border-bottom-color: var(--gold); background: transparent; }
+
+    .story {
+      line-height: 1.65; color: #e6e6ee; font-style: italic;
+      background: #15151c; border-left: 3px solid var(--gold);
+      padding: 12px 14px; border-radius: 6px; margin: 0 0 16px; font-size: 0.93rem;
+    }
+    .section-label {
+      font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.9px;
+      color: var(--muted); margin: 14px 0 8px; font-weight: 700;
+    }
+    .clue-list { list-style: none; padding: 0; margin: 0; }
+    .clue-list li {
+      padding: 9px 11px; margin-bottom: 7px; background: #15151c;
+      border: 1px solid var(--border); border-radius: 7px; cursor: pointer;
+      line-height: 1.45; font-size: 0.9rem; display: flex; gap: 9px; align-items: flex-start;
+    }
+    .clue-list li:hover { border-color: var(--gold); }
+    .clue-list li.done { opacity: 0.45; text-decoration: line-through; }
+    .clue-num { color: var(--gold); font-weight: 700; min-width: 18px; }
+
+    .stmt {
+      background: #211a24; border-left: 3px solid var(--accent);
+      padding: 9px 12px; margin-bottom: 7px; border-radius: 6px; font-size: 0.9rem;
+    }
+
+    .dossier-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+      gap: 12px;
+    }
+    .dossier-card {
+      background: #15151c;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: transform 0.12s ease, border-color 0.15s ease, opacity 0.15s ease;
+      cursor: pointer;
+      position: relative;
+    }
+    .dossier-card:hover {
+      border-color: var(--gold);
+      transform: translateY(-2px);
+    }
+    .dossier-card.ruled-out {
+      opacity: 0.42;
+      filter: grayscale(0.7);
+    }
+    .dossier-card.ruled-out::after {
+      content: "RULED OUT";
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      font-size: 0.62rem;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .dossier-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .dossier-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      flex-shrink: 0;
+    }
+    .dossier-title {
+      margin: 0;
+      color: var(--gold);
+      font-size: 0.92rem;
+      line-height: 1.25;
+    }
+    .dossier-sub {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 5px; }
+    .badge {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-size: 0.7rem;
+      color: #d5d5e0;
+    }
+    .dossier-bio {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .dossier-hint {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .accuse-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
+      background: var(--surface); border-top: 1px solid var(--border);
+      padding: 12px 20px; box-shadow: 0 -6px 24px rgba(0,0,0,0.45);
+    }
+    .accuse-inner {
+      max-width: 1240px; margin: 0 auto;
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+    select {
+      background: #111116; color: var(--text); border: 1px solid var(--border);
+      padding: 9px 12px; border-radius: 7px; flex: 1; min-width: 140px; font-size: 0.88rem;
+    }
+    .result-banner {
+      max-width: 1240px; margin: 8px auto 0; padding: 8px 12px;
+      border-radius: 7px; font-size: 0.88rem; font-weight: 600; display: none;
+    }
+    .result-banner.ok { display: block; background: #143624; border: 1px solid var(--ok); color: #bff7d7; }
+    .result-banner.bad { display: block; background: #3b1919; border: 1px solid var(--accent); color: #ffc2c2; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🕵️ MURDLE</h1>
+    <div class="controls">
+      <button id="btn-easy" class="active" onclick="loadPuzzle('easy')">Easy</button>
+      <button id="btn-medium" onclick="loadPuzzle('medium')">Medium</button>
+      <button id="btn-hard" onclick="loadPuzzle('hard')">Hard</button>
+      <button class="primary" onclick="loadPuzzle(currentDiff)">New Mystery</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel">
+      <div class="grid-toolbar">
+        <div class="grid-toolbar-left">
+          <span>Click: Blank → <b>✕</b> → <b>✓</b></span>
+          <label class="toggle">
+            <input type="checkbox" id="auto-cross" checked />
+            Auto-cross row &amp; column
+          </label>
+        </div>
+        <div class="grid-toolbar-right">
+          <button class="ghost" onclick="undoMove()">↩ Undo</button>
+          <button class="ghost" onclick="resetGrids()">↺ Reset</button>
+        </div>
+      </div>
+
+      <div id="unified-grid" class="unified-wrap"></div>
+      <div id="legend" class="legend"></div>
+    </section>
+
+    <section class="panel">
+      <div class="tabs" id="tabs"></div>
+      <div id="tab-content"></div>
+    </section>
+  </main>
+
+  <div class="accuse-bar">
+    <div class="accuse-inner">
+      <select id="sel-murderer" title="Suspect"></select>
+      <select id="sel-weapon" title="Weapon"></select>
+      <select id="sel-location" title="Location"></select>
+      <select id="sel-motive" title="Motive" style="display:none;"></select>
+      <button class="primary" onclick="submitAccusation()">Make Accusation</button>
+    </div>
+    <div id="result" class="result-banner"></div>
+  </div>
+
+  <script>
+    const ICON_MAP = {
+      s1: '🎭', s2: '🎩', s3: '👨‍🍳', s4: '🧪', s5: '📜',
+      s6: '⚓', s7: '🌼', s8: '🕵️', s9: '🎬', s10: '💎',
+      w1: '🕯️', w2: '🍵', w3: '🪓', w4: '🧣', w5: '🥖',
+      w6: '🗡️', w7: '☠️', w8: '🪨',
+      l1: '🌿', l2: '📚', l3: '🌹', l4: '🍷', l5: '🌆',
+      l6: '🍳', l7: '🛶', l8: '🖋️',
+      m1: '😨', m2: '💰', m3: '🔥', m4: '🙈', m5: '😒', m6: '👑'
+    };
+
+    const FALLBACK_ICONS = ['🧑', '🔪', '🏠', '💭'];
+    const getIcon = (item, catIdx = 0) => ICON_MAP[item.id] || FALLBACK_ICONS[catIdx] || '●';
+
+    let currentDiff = 'easy';
+    let currentPuzzle = null;
+    let activeTab = 'case';
+    let undoStack = [];
+    let gridState = {};
+    let ruledOutIds = new Set();
+
+    function snapshotState() {
+      return JSON.stringify(gridState);
+    }
+
+    function applyCellVisual(td, cell) {
+      td.classList.remove('state-x', 'state-auto-x', 'state-check');
+      if (cell.manual === 2) {
+        td.textContent = '✓';
+        td.classList.add('state-check');
+      } else if (cell.manual === 1) {
+        td.textContent = '✕';
+        td.classList.add('state-x');
+      } else if (cell.autoCount > 0) {
+        td.textContent = '✕';
+        td.classList.add('state-auto-x');
+      } else {
+        td.textContent = '';
+      }
+    }
+
+    function refreshBlockDOM(blockKey) {
+      document.querySelectorAll(`td.cell[data-block="${blockKey}"]`).forEach(td => { const r = Number(td.dataset.br); const c = Number(td.dataset.bc); applyCellVisual(td, gridState[blockKey][r][c]); }); }  function updateAutoCross(blockKey, r, c, delta) { const n = gridState[blockKey].length; for (let j = 0; j < n; j++) { if (j !== c) { gridState[blockKey][r][j].autoCount = Math.max(0, gridState[blockKey][r][j].autoCount + delta); } } for (let i = 0; i < n; i++) { if (i !== r) { gridState[blockKey][i][c].autoCount = Math.max(0, gridState[blockKey][i][c].autoCount + delta); } } }  function handleCellClick(blockKey, r, c) { undoStack.push(snapshotState()); const cell = gridState[blockKey][r][c]; const prev = cell.manual; const next = (prev + 1) % 3; const autoOn = document.getElementById('auto-cross').checked;  if (prev === 2) updateAutoCross(blockKey, r, c, -1); cell.manual = next; if (next === 2 && autoOn) updateAutoCross(blockKey, r, c, 1);  refreshBlockDOM(blockKey); }  function undoMove() { if (!undoStack.length) return; gridState = JSON.parse(undoStack.pop()); Object.keys(gridState).forEach(refreshBlockDOM); }  function resetGrids() { undoStack.push(snapshotState()); Object.keys(gridState).forEach(key => { const n = gridState[key].length; for (let r = 0; r < n; r++) { for (let c = 0; c < n; c++) { gridState[key][r][c] = { manual: 0, autoCount: 0 }; } } refreshBlockDOM(key); }); }  function highlightGlobalCross(globalR, globalC, on) { document.querySelectorAll(`[data-gr="${globalR}"], [data-gc="${globalC}"]`).forEach(el => { el.classList.toggle('hl', on); }); }  function buildUnifiedGrid(p) { const n = p.size; const container = document.getElementById('unified-grid'); container.innerHTML = ''; gridState = {};  const colGroups = [ { key: 'L', label: 'Locations', items: p.locations, icoCat: 2 }, { key: 'W', label: 'Weapons', items: p.weapons, icoCat: 1 } ]; const rowGroups = [ { key: 'S', label: 'Suspects', items: p.suspects, icoCat: 0 }, { key: 'W', label: 'Weapons', items: p.weapons, icoCat: 1 } ]; if (p.use_motives) { colGroups.push({ key: 'M', label: 'Motives', items: p.motives, icoCat: 3 }); rowGroups.push({ key: 'M', label: 'Motives', items: p.motives, icoCat: 3 }); }  rowGroups.forEach((rg, ri) => { colGroups.forEach((cg, ci) => { if (ri + ci < colGroups.length) { const bKey = `${rg.key}_${cg.key}`; gridState[bKey] = Array.from({ length: n }, () => Array.from({ length: n }, () => ({ manual: 0, autoCount: 0 })) ); } }); });  const tbl = document.createElement('table'); tbl.className = 'murdle-grid';  const grpTr = document.createElement('tr'); const corner0 = document.createElement('th'); corner0.className = 'empty'; grpTr.appendChild(corner0); colGroups.forEach(cg => { const th = document.createElement('th'); th.className = 'group-lbl'; th.colSpan = n; th.textContent = cg.label; grpTr.appendChild(th); }); tbl.appendChild(grpTr);  const iconTr = document.createElement('tr'); const corner1 = document.createElement('th'); corner1.className = 'empty'; iconTr.appendChild(corner1); colGroups.forEach((cg, ci) => { cg.items.forEach((item, c) => { const globalC = ci * n + c; const th = document.createElement('th'); th.className = 'icon-hdr' + (c === 0 ? ' group-left' : ''); th.dataset.gc = globalC; th.title = item.name || `${item.sentiment}: ${item.text}`; th.textContent = getIcon(item, cg.icoCat); iconTr.appendChild(th); }); }); tbl.appendChild(iconTr);  rowGroups.forEach((rg, ri) => { rg.items.forEach((rowItem, r) => { const globalR = ri * n + r; const tr = document.createElement('tr');  const rth = document.createElement('th'); rth.className = 'icon-hdr' + (r === 0 ? ' group-top' : ''); rth.dataset.gr = globalR; rth.title = rowItem.name || `${rowItem.sentiment}: ${rowItem.text}`; rth.textContent = getIcon(rowItem, rg.icoCat); tr.appendChild(rth);  colGroups.forEach((cg, ci) => { const validBlock = (ri + ci < colGroups.length); cg.items.forEach((_, c) => { const globalC = ci * n + c; const td = document.createElement('td');  if (!validBlock) { td.className = 'empty'; tr.appendChild(td); return; }  const bKey = `${rg.key}_${cg.key}`; td.className = 'cell'; if (r === 0) td.classList.add('blk-top'); if (c === 0) td.classList.add('blk-left'); if (c === n - 1) td.classList.add('blk-right'); if (r === n - 1) td.classList.add('blk-bottom');  td.dataset.block = bKey; td.dataset.br = r; td.dataset.bc = c; td.dataset.gr = globalR; td.dataset.gc = globalC;  td.onclick = () => handleCellClick(bKey, r, c); td.onmouseenter = () => highlightGlobalCross(globalR, globalC, true); td.onmouseleave = () => highlightGlobalCross(globalR, globalC, false);  tr.appendChild(td); }); });  tbl.appendChild(tr); }); });  container.appendChild(tbl); renderLegend(p); }  function renderLegend(p) { const leg = document.getElementById('legend'); leg.innerHTML = ''; const groups = [ { title: 'Suspects', items: p.suspects, icoCat: 0, label: i => i.name }, { title: 'Weapons', items: p.weapons, icoCat: 1, label: i => i.name }, { title: 'Locations', items: p.locations, icoCat: 2, label: i => i.name } ]; if (p.use_motives) { groups.push({ title: 'Motives', items: p.motives, icoCat: 3, label: i => i.sentiment }); } groups.forEach(g => { const col = document.createElement('div'); col.className = 'legend-col'; col.innerHTML = `<h5>${g.title}</h5>`;
+        g.items.forEach(item => {
+          const row = document.createElement('div');
+          row.className = 'legend-item';
+          row.innerHTML = `<span class="ico">${getIcon(item, g.icoCat)}</span><span>${g.label(item)}</span>`; col.appendChild(row); }); leg.appendChild(col); }); }  function renderTabs() { const tabsEl = document.getElementById('tabs'); const tabs = [ { id: 'case', label: 'Case & Clues' }, { id: 'suspects', label: 'Suspects' }, { id: 'weapons', label: 'Weapons' }, { id: 'locations', label: 'Locations' } ]; if (currentPuzzle.use_motives) tabs.push({ id: 'motives', label: 'Motives' });  tabsEl.innerHTML = ''; tabs.forEach(t => { const btn = document.createElement('button'); btn.className = `tab ${activeTab === t.id ? 'active' : ''}`;
+        btn.textContent = t.label;
+        btn.onclick = () => { activeTab = t.id; renderTabs(); renderTabContent(); };
+        tabsEl.appendChild(btn);
+      });
+    }
+
+    function makeDossierCard({ id, icon, title, subtitle, badges, bio }) {
+      const card = document.createElement('div');
+      card.className = 'dossier-card' + (ruledOutIds.has(id) ? ' ruled-out' : '');
+      card.title = 'Click to toggle Ruled Out';
+      card.onclick = () => {
+        if (ruledOutIds.has(id)) ruledOutIds.delete(id);
+        else ruledOutIds.add(id);
+        card.classList.toggle('ruled-out');
+      };
+
+      const badgesHtml = (badges || [])
+        .map(b => `<span class="badge">${b}</span>`)
+        .join('');
+
+      card.innerHTML = `
+        <div class="dossier-top">
+          <div class="dossier-icon">${icon}</div>
+          <div>
+            <h4 class="dossier-title">${title}</h4>
+            <div class="dossier-sub">${subtitle}</div>
+          </div>
+        </div>
+        ${badgesHtml ? `<div class="badges">${badgesHtml}</div>` : ''}
+        ${bio ? `<p class="dossier-bio">${bio}</p>` : ''}
+      `;
+      return card;
+    }
+
+    function renderTabContent() {
+      const box = document.getElementById('tab-content');
+      const p = currentPuzzle;
+      box.innerHTML = '';
+
+      if (activeTab === 'case') {
+        const story = document.createElement('p');
+        story.className = 'story';
+        story.textContent = p.story;
+        box.appendChild(story);
+
+        const lbl = document.createElement('div');
+        lbl.className = 'section-label';
+        lbl.textContent = 'Clues & Evidence (click to cross off)';
+        box.appendChild(lbl);
+
+        const ul = document.createElement('ul');
+        ul.className = 'clue-list';
+        p.clues.forEach((c, i) => {
+          const li = document.createElement('li');
+          li.innerHTML = `<span class="clue-num">${i + 1}.</span><span>${c}</span>`; li.onclick = () => li.classList.toggle('done'); ul.appendChild(li); }); box.appendChild(ul);  if (p.use_liar && p.statements.length) { const slbl = document.createElement('div'); slbl.className = 'section-label'; slbl.textContent = 'Suspect Statements (1 Liar, Others Tell the Truth)'; box.appendChild(slbl); p.statements.forEach(s => { const d = document.createElement('div'); d.className = 'stmt'; d.innerHTML = `<b>${s.suspect}:</b> "${s.text}"`; box.appendChild(d); }); } return; }  const hint = document.createElement('div'); hint.className = 'dossier-hint'; hint.textContent = 'Click any card to mark or unmark it as ruled out.'; box.appendChild(hint);  const grid = document.createElement('div'); grid.className = 'dossier-grid';  if (activeTab === 'suspects') { p.suspects.forEach(s => { grid.appendChild(makeDossierCard({ id: s.id, icon: getIcon(s, 0), title: s.name, subtitle: 'Suspect', badges: [`${s.hair} hair`, `${s.eyes} eyes`, s.height, `${s.handed}-handed`],
+            bio: s.bio
+          }));
+        });
+      } else if (activeTab === 'weapons') {
+        p.weapons.forEach(w => {
+          grid.appendChild(makeDossierCard({
+            id: w.id,
+            icon: getIcon(w, 1),
+            title: w.name,
+            subtitle: 'Weapon',
+            badges: [w.material, w.weight, w.type],
+            bio: ''
+          }));
+        });
+      } else if (activeTab === 'locations') {
+        p.locations.forEach(l => {
+          grid.appendChild(makeDossierCard({
+            id: l.id,
+            icon: getIcon(l, 2),
+            title: l.name,
+            subtitle: 'Location',
+            badges: [l.setting],
+            bio: `Atmosphere: ${l.vibe}.` })); }); } else if (activeTab === 'motives') { p.motives.forEach(m => { grid.appendChild(makeDossierCard({ id: m.id, icon: getIcon(m, 3), title: m.sentiment, subtitle: 'Motive / Sentiment', badges: [], bio: `Motive: ${m.text}.`
+          }));
+        });
+      }
+
+      box.appendChild(grid);
+    }
+
+    async function loadPuzzle(diff) {
+      currentDiff = diff;
+      activeTab = 'case';
+      undoStack = [];
+      ruledOutIds = new Set();
+
+      ['easy', 'medium', 'hard'].forEach(d => {
+        document.getElementById(`btn-${d}`).classList.toggle('active', d === diff); }); const resBanner = document.getElementById('result'); resBanner.className = 'result-banner'; resBanner.textContent = '';  const res = await fetch(`/api/puzzle?difficulty=${diff}`);
+      const p = await res.json();
+      currentPuzzle = p;
+
+      buildUnifiedGrid(p);
+      renderTabs();
+      renderTabContent();
+
+      const fill = (id, items, valKey, labelFn) => {
+        const sel = document.getElementById(id);
+        sel.innerHTML = '';
+        items.forEach(i => {
+          const opt = document.createElement('option');
+          opt.value = i[valKey];
+          opt.textContent = labelFn(i);
+          sel.appendChild(opt);
+        });
+      };
+      fill('sel-murderer', p.suspects, 'name', i => `${getIcon(i, 0)}${i.name}`);
+      fill('sel-weapon', p.weapons, 'name', i => `${getIcon(i, 1)}${i.name}`);
+      fill('sel-location', p.locations, 'name', i => `${getIcon(i, 2)}${i.name}`);
+      const motiveSel = document.getElementById('sel-motive');
+      if (p.use_motives) {
+        motiveSel.style.display = 'inline-block';
+        fill('sel-motive', p.motives, 'text', i => `${getIcon(i, 3)}${i.sentiment}`);
+      } else {
+        motiveSel.style.display = 'none';
+      }
+    }
+
+    async function submitAccusation() {
+      if (!currentPuzzle) return;
+      const body = {
+        id: currentPuzzle.id,
+        murderer: document.getElementById('sel-murderer').value,
+        weapon: document.getElementById('sel-weapon').value,
+        location: document.getElementById('sel-location').value,
+        motive: currentPuzzle.use_motives ? document.getElementById('sel-motive').value : null
+      };
+      const res = await fetch('/api/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      const box = document.getElementById('result');
+      const s = data.solution;
+      const motiveStr = s.motive ? ` (${s.sentiment}:${s.motive})` : '';
+      if (data.correct) {
+        box.className = 'result-banner ok';
+        box.textContent = `✓ Case Solved! ${s.murderer} did it with the${s.weapon} in ${s.location}${motiveStr}.`;
+      } else {
+        box.className = 'result-banner bad';
+        box.textContent = `✕ Not quite! The culprit was ${s.murderer} with the${s.weapon} in ${s.location}${motiveStr}.`;
+      }
+    }
+
+    loadPuzzle('easy');
+  </script>
+</body>
+</html>

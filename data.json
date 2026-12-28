@@ -1,0 +1,50 @@
+{
+  "victims": [
+    "Lord Reginald Ashworth",
+    "Dr. Alistair Vance",
+    "Lady Vivienne Cross",
+    "Professor Julian Sterling",
+    "Mayor Evelyn Blackwood",
+    "Countess Nadia Orlov"
+  ],
+  "suspects": [
+    { "id": "s1", "name": "Dame Obsidian", "hair": "Black", "eyes": "Green", "height": "Tall", "handed": "Left", "bio": "A retired opera singer who never leaves home without velvet gloves." },
+    { "id": "s2", "name": "Baron Beige", "hair": "Gray", "eyes": "Blue", "height": "Short", "handed": "Right", "bio": "An eccentric stamp collector with a grudge against the local council." },
+    { "id": "s3", "name": "Chef Aubergine", "hair": "Brown", "eyes": "Brown", "height": "Average", "handed": "Right", "bio": "A temperamental gourmet chef famous for dangerously spicy sauces." },
+    { "id": "s4", "name": "Dr. Crimson", "hair": "Red", "eyes": "Hazel", "height": "Tall", "handed": "Left", "bio": "A botanist who spends suspiciously long hours studying poisonous flora." },
+    { "id": "s5", "name": "Sister Slate", "hair": "Gray", "eyes": "Green", "height": "Average", "handed": "Right", "bio": "An archivist who knows every family secret buried in the town records." },
+    { "id": "s6", "name": "Captain Cobalt", "hair": "Black", "eyes": "Blue", "height": "Tall", "handed": "Right", "bio": "A retired naval officer who insists on running the manor like a warship." },
+    { "id": "s7", "name": "Miss Marigold", "hair": "Blonde", "eyes": "Blue", "height": "Short", "handed": "Left", "bio": "A cheerful heiress who eavesdrops behind potted palms." },
+    { "id": "s8", "name": "Inspector Ivory", "hair": "Brown", "eyes": "Hazel", "height": "Average", "handed": "Right", "bio": "A disgraced former detective looking for one last big break." },
+    { "id": "s9", "name": "Lord Lavender", "hair": "Blonde", "eyes": "Green", "height": "Tall", "handed": "Left", "bio": "A theatrical playwright whose latest flop was funded by the victim." },
+    { "id": "s10", "name": "Countess Chartreuse", "hair": "Red", "eyes": "Brown", "height": "Short", "handed": "Right", "bio": "A jewel thief rumored to have stolen the Duke's cufflinks." }
+  ],
+  "weapons": [
+    { "id": "w1", "name": "Brass Candlestick", "material": "Metal", "weight": "Heavy", "type": "Blunt" },
+    { "id": "w2", "name": "Poisoned Chai", "material": "Liquid", "weight": "Light", "type": "Poison" },
+    { "id": "w3", "name": "Ice Axe", "material": "Metal", "weight": "Heavy", "type": "Sharp" },
+    { "id": "w4", "name": "Silk Scarf", "material": "Fabric", "weight": "Light", "type": "Ligature" },
+    { "id": "w5", "name": "Oak Rolling Pin", "material": "Wood", "weight": "Medium", "type": "Blunt" },
+    { "id": "w6", "name": "Silver Letter Opener", "material": "Metal", "weight": "Light", "type": "Sharp" },
+    { "id": "w7", "name": "Hemlock Vial", "material": "Liquid", "weight": "Light", "type": "Poison" },
+    { "id": "w8", "name": "Marble Paperweight", "material": "Stone", "weight": "Heavy", "type": "Blunt" }
+  ],
+  "locations": [
+    { "id": "l1", "name": "The Conservatory", "setting": "Indoor", "vibe": "humid and overgrown with orchids" },
+    { "id": "l2", "name": "The Library", "setting": "Indoor", "vibe": "smelling of old parchment and dust" },
+    { "id": "l3", "name": "The Rose Garden", "setting": "Outdoor", "vibe": "slick with evening rain" },
+    { "id": "l4", "name": "The Wine Cellar", "setting": "Indoor", "vibe": "chilly and dimly lit by a single bulb" },
+    { "id": "l5", "name": "The Rooftop Terrace", "setting": "Outdoor", "vibe": "swept by sharp midnight wind" },
+    { "id": "l6", "name": "The Kitchen", "setting": "Indoor", "vibe": "warm with lingering spices" },
+    { "id": "l7", "name": "The Boathouse", "setting": "Outdoor", "vibe": "creaking over dark water" },
+    { "id": "l8", "name": "The Study", "setting": "Indoor", "vibe": "cluttered with torn telegrams" }
+  ],
+  "motives": [
+    { "id": "m1", "text": "to silence a blackmailer", "sentiment": "Fear" },
+    { "id": "m2", "text": "to inherit a crumbling estate", "sentiment": "Greed" },
+    { "id": "m3", "text": "to avenge an old betrayal", "sentiment": "Revenge" },
+    { "id": "m4", "text": "to hide a secret affair", "sentiment": "Shame" },
+    { "id": "m5", "text": "to win a bitter rivalry", "sentiment": "Jealousy" },
+    { "id": "m6", "text": "to steal a priceless manuscript", "sentiment": "Ambition" }
+  ]
+}
