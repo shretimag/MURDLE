@@ -28,6 +28,12 @@
     }
     h1 { margin: 0; font-size: 1.35rem; letter-spacing: 1.5px; font-weight: 800; }
     .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .select-label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-weight: 600;
+      margin-right: 4px;
+    }
     button {
       background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
       padding: 7px 14px; border-radius: 7px; cursor: pointer; font-weight: 600; font-size: 0.85rem;
@@ -35,7 +41,9 @@
     }
     button:hover { border-color: var(--gold); }
     button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-    button.primary { background: var(--gold); color: #111; border-color: var(--gold); }
+    button.hint-btn { background: rgba(229, 185, 92, 0.15); color: var(--gold); border-color: var(--gold); }
+    button.hint-btn:hover { background: var(--gold); color: #111; }
+    button.hint-btn:disabled { opacity: 0.45; cursor: not-allowed; }
     button.ghost { background: transparent; color: var(--muted); }
     button.ghost:hover { color: var(--text); }
 
@@ -121,6 +129,27 @@
       line-height: 1.65; color: #e6e6ee; font-style: italic;
       background: #15151c; border-left: 3px solid var(--gold);
       padding: 12px 14px; border-radius: 6px; margin: 0 0 16px; font-size: 0.93rem;
+    }
+    .hints-box {
+      background: rgba(229, 185, 92, 0.08);
+      border: 1px solid rgba(229, 185, 92, 0.45);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+    }
+    .hints-box-title {
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 6px;
+    }
+    .hint-item {
+      font-size: 0.88rem;
+      color: #f6e7c1;
+      margin: 4px 0;
+      line-height: 1.4;
     }
     .section-label {
       font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.9px;
@@ -389,16 +418,53 @@
       text-decoration: underline;
     }
     .modal-close:hover { color: var(--text); }
+
+    /* Loading Overlay (Blur + Spinner) */
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(12, 12, 18, 0.6);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+    .loading-overlay.show {
+      display: flex;
+    }
+    .spinner {
+      width: 52px;
+      height: 52px;
+      border: 5px solid rgba(229, 185, 92, 0.22);
+      border-top-color: var(--gold);
+      border-radius: 50%;
+      animation: spin 0.85s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .loading-text {
+      color: var(--gold);
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+    }
   </style>
 </head>
 <body>
   <header>
     <h1>🕵️ MURDLE</h1>
     <div class="controls">
+      <span class="select-label">Select a puzzle:</span>
       <button id="btn-easy" class="active" onclick="loadPuzzle('easy')">Easy</button>
       <button id="btn-medium" onclick="loadPuzzle('medium')">Medium</button>
       <button id="btn-hard" onclick="loadPuzzle('hard')">Hard</button>
-      <button class="primary" onclick="loadPuzzle(currentDiff)">New Mystery</button>
+      <button id="btn-hint" class="hint-btn" onclick="revealNextHint()">💡 Hint</button>
     </div>
   </header>
 
@@ -454,6 +520,12 @@
     </div>
   </div>
 
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" class="loading-overlay" aria-live="polite" aria-busy="true">
+    <div class="spinner"></div>
+    <div class="loading-text">Generating mystery...</div>
+  </div>
+
   <script>
     const ICON_MAP = {
       s1: '🎭', s2: '🎩', s3: '👨‍🍳', s4: '🧪', s5: '📜',
@@ -475,6 +547,14 @@
     let gridState = {};
     let ruledOutIds = new Set();
     let doneClues = new Set();
+    let cachedSolution = null;
+    let revealedHints = [];
+    let hintStep = 0;
+
+    function setLoading(isLoading) {
+      const overlay = document.getElementById('loading-overlay');
+      if (overlay) overlay.classList.toggle('show', isLoading);
+    }
 
     function clearSelectStatus(id) {
       const el = document.getElementById(id);
@@ -775,6 +855,19 @@
         story.textContent = p.story;
         box.appendChild(story);
 
+        if (revealedHints.length > 0) {
+          const hb = document.createElement('div');
+          hb.className = 'hints-box';
+          hb.innerHTML = `<div class="hints-box-title">💡 Hints Revealed</div>`;
+          revealedHints.forEach(h => {
+            const d = document.createElement('div');
+            d.className = 'hint-item';
+            d.innerHTML = h;
+            hb.appendChild(d);
+          });
+          box.appendChild(hb);
+        }
+
         const lbl = document.createElement('div');
         lbl.className = 'section-label';
         lbl.textContent = 'Clues & Evidence (click to cross off)';
@@ -867,12 +960,62 @@
       box.appendChild(grid);
     }
 
+    async function revealNextHint() {
+      if (!currentPuzzle) return;
+
+      if (!cachedSolution) {
+        const res = await fetch('/api/check', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: currentPuzzle.id })
+        });
+        const data = await res.json();
+        cachedSolution = data.solution;
+      }
+
+      const s = cachedSolution;
+      const pool = [
+        `The crime took place at <b>${s.location}</b>.`,
+        `The murder weapon was the <b>${s.weapon}</b>.`
+      ];
+      if (currentPuzzle.use_motives && s.sentiment) {
+        pool.push(`The murderer's motive was <b>${s.sentiment}</b> (${s.motive}).`);
+      }
+      pool.push(`The culprit is <b>${s.murderer}</b>.`);
+
+      if (hintStep < pool.length) {
+        revealedHints.push(pool[hintStep]);
+        hintStep++;
+        activeTab = 'case';
+        renderTabs();
+        renderTabContent();
+      }
+
+      const btn = document.getElementById('btn-hint');
+      if (hintStep >= pool.length) {
+        btn.disabled = true;
+        btn.textContent = 'No More Hints';
+      } else {
+        btn.textContent = `💡 Hint (${pool.length - hintStep} left)`;
+      }
+    }
+
     async function loadPuzzle(diff) {
       currentDiff = diff;
       activeTab = 'case';
       undoStack = [];
       ruledOutIds = new Set();
       doneClues = new Set();
+      cachedSolution = null;
+      revealedHints = [];
+      hintStep = 0;
+
+      const hintBtn = document.getElementById('btn-hint');
+      if (hintBtn) {
+        hintBtn.disabled = false;
+        hintBtn.textContent = '💡 Hint';
+      }
+
       clearAllSelectStatuses();
       closeSolvedModal();
 
@@ -880,41 +1023,46 @@
         document.getElementById(`btn-${d}`).classList.toggle('active', d === diff);
       });
 
-      const res = await fetch(`/api/puzzle?difficulty=${diff}`);
-      const p = await res.json();
-      currentPuzzle = p;
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/puzzle?difficulty=${diff}`);
+        const p = await res.json();
+        currentPuzzle = p;
 
-      buildUnifiedGrid(p);
-      renderTabs();
-      renderTabContent();
+        buildUnifiedGrid(p);
+        renderTabs();
+        renderTabContent();
 
-      const fill = (id, items, valKey, labelFn) => {
-        const sel = document.getElementById(id);
-        sel.innerHTML = '';
-        items.forEach(i => {
-          const opt = document.createElement('option');
-          opt.value = i[valKey];
-          opt.textContent = labelFn(i);
-          sel.appendChild(opt);
-        });
-        sel.onchange = () => clearSelectStatus(id);
-      };
-      fill('sel-murderer', p.suspects, 'name', i => `${getIcon(i, 0)} ${i.name}`);
-      fill('sel-weapon', p.weapons, 'name', i => `${getIcon(i, 1)} ${i.name}`);
-      fill('sel-location', p.locations, 'name', i => `${getIcon(i, 2)} ${i.name}`);
-      const motiveSel = document.getElementById('sel-motive');
-      if (p.use_motives) {
-        motiveSel.style.display = 'inline-block';
-        fill('sel-motive', p.motives, 'text', i => `${getIcon(i, 3)} ${i.sentiment}`);
-      } else {
-        motiveSel.style.display = 'none';
+        const fill = (id, items, valKey, labelFn) => {
+          const sel = document.getElementById(id);
+          sel.innerHTML = '';
+          items.forEach(i => {
+            const opt = document.createElement('option');
+            opt.value = i[valKey];
+            opt.textContent = labelFn(i);
+            sel.appendChild(opt);
+          });
+          sel.onchange = () => clearSelectStatus(id);
+        };
+        fill('sel-murderer', p.suspects, 'name', i => `${getIcon(i, 0)} ${i.name}`);
+        fill('sel-weapon', p.weapons, 'name', i => `${getIcon(i, 1)} ${i.name}`);
+        fill('sel-location', p.locations, 'name', i => `${getIcon(i, 2)} ${i.name}`);
+        const motiveSel = document.getElementById('sel-motive');
+        if (p.use_motives) {
+          motiveSel.style.display = 'inline-block';
+          fill('sel-motive', p.motives, 'text', i => `${getIcon(i, 3)} ${i.sentiment}`);
+        } else {
+          motiveSel.style.display = 'none';
+        }
+      } finally {
+        setLoading(false);
       }
     }
 
     function flipField(id, isRight) {
       const el = document.getElementById(id);
       el.classList.remove('is-correct', 'is-wrong');
-      void el.offsetWidth; // restart flip animation on repeated guesses
+      void el.offsetWidth;
       el.classList.add(isRight ? 'is-correct' : 'is-wrong');
     }
 
@@ -934,6 +1082,7 @@
       });
       const data = await res.json();
       const s = data.solution;
+      cachedSolution = s;
 
       const mOk = body.murderer === s.murderer;
       const wOk = body.weapon === s.weapon;
