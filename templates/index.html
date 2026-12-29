@@ -671,7 +671,7 @@
       ];
       if (p.use_motives) {
         colGroups.push({ key: 'M', label: 'Motives', items: p.motives, icoCat: 3 });
-        rowGroups.push({ key: 'M', label: 'Motives', items: p.motives, icoCat: 3 });
+        rowGroups.splice(1, 0, { key: 'M', label: 'Motives', items: p.motives, icoCat: 3 });
       }
 
       rowGroups.forEach((rg, ri) => {
