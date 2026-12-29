@@ -2,7 +2,7 @@ import json
 import random
 import itertools
 import uuid
-from collections import deque
+from collections import deque, OrderedDict
 from pathlib import Path
 from flask import Flask, jsonify, render_template, request
 
@@ -19,7 +19,15 @@ RECENT_USED = {
     "motives": deque(maxlen=4),
 }
 
-ACTIVE_PUZZLES = {}
+# Bounded dict so Render's free-tier memory never grows indefinitely
+MAX_ACTIVE_PUZZLES = 200
+ACTIVE_PUZZLES = OrderedDict()
+
+
+def store_puzzle(puzzle_id: str, solution: dict):
+    ACTIVE_PUZZLES[puzzle_id] = solution
+    while len(ACTIVE_PUZZLES) > MAX_ACTIVE_PUZZLES:
+        ACTIVE_PUZZLES.popitem(last=False)
 
 
 def sample_unique(category: str, k: int):
@@ -58,24 +66,75 @@ def eval_relation(perm_w, perm_l, perm_m, clue):
     if t == "ATTR_SL":
         s = perm_l.index(clue["l"])
         return clue["suspect_attr"][s] == clue["val"]
+    if t == "ATTR_SW":
+        s = perm_w.index(clue["w"])
+        return clue["suspect_attr"][s] == clue["val"]
     if t == "ATTR_WL":
         s = perm_l.index(clue["l"])
         w = perm_w[s]
         return clue["weapon_attr"][w] == clue["val"]
+    if t == "ATTR_SETTING_S":
+        l = perm_l[clue["s"]]
+        return clue["loc_attr"][l] == clue["val"]
+    if t == "ATTR_SW_TRAIT":
+        # Suspect with s_val has weapon with w_val
+        for s_idx, sv in enumerate(clue["suspect_attr"]):
+            if sv == clue["s_val"]:
+                if clue["weapon_attr"][perm_w[s_idx]] == clue["w_val"]:
+                    return True
+        return False
+    if t == "ATTR_SL_TRAIT":
+        # Suspect with s_val was in a location with l_val (setting or vibe)
+        for s_idx, sv in enumerate(clue["suspect_attr"]):
+            if sv == clue["s_val"]:
+                if clue["loc_attr"][perm_l[s_idx]] == clue["l_val"]:
+                    return True
+        return False
+    if t == "ATTR_WL_TRAIT":
+        # Weapon with w_val was found in a location with l_val (setting or vibe)
+        for s_idx in range(len(perm_w)):
+            if clue["weapon_attr"][perm_w[s_idx]] == clue["w_val"]:
+                if clue["loc_attr"][perm_l[s_idx]] == clue["l_val"]:
+                    return True
+        return False
+    if t == "ATTR_SM_TRAIT":
+        # Suspect with s_val had motive m
+        for s_idx, sv in enumerate(clue["suspect_attr"]):
+            if sv == clue["s_val"] and perm_m[s_idx] == clue["m"]:
+                return True
+        return False
+    if t == "SAME_HEIGHT_LOC":
+        # One of the two same-height suspects was in location l
+        return perm_l[clue["s1"]] == clue["l"] or perm_l[clue["s2"]] == clue["l"]
     return True
 
 
 def count_solutions(n, use_motives, clues, statements=None, max_count=2):
+    """Fast permutation solver with early clue-type filtering."""
     all_w = list(itertools.permutations(range(n)))
     all_l = list(itertools.permutations(range(n)))
     all_m = list(itertools.permutations(range(n))) if use_motives else [tuple(range(n))]
 
+    # Split clues that only depend on a single permutation for massive speedup
+    w_only = [c for c in clues if c["type"] in ("EQ_SW", "NEQ_SW", "ATTR_SW")]
+    l_only = [c for c in clues if c["type"] in ("EQ_SL", "NEQ_SL", "ATTR_SL", "ATTR_SETTING_S", "SAME_HEIGHT_LOC")]
+    m_only = [c for c in clues if c["type"] in ("EQ_SM", "NEQ_SM", "ATTR_SM_TRAIT")]
+    cross = [c for c in clues if c not in w_only and c not in l_only and c not in m_only]
+
+    dummy = tuple(range(n))
+    filt_w = [pw for pw in all_w if all(eval_relation(pw, dummy, dummy, c) for c in w_only)]
+    filt_l = [pl for pl in all_l if all(eval_relation(dummy, pl, dummy, c) for c in l_only)]
+    filt_m = [pm for pm in all_m if all(eval_relation(dummy, dummy, pm, c) for c in m_only)]
+
+    if not filt_w or not filt_l or not filt_m:
+        return 0
+
     if statements is None:
         count = 0
-        for pw in all_w:
-            for pl in all_l:
-                for pm in all_m:
-                    if all(eval_relation(pw, pl, pm, c) for c in clues):
+        for pw in filt_w:
+            for pl in filt_l:
+                for pm in filt_m:
+                    if all(eval_relation(pw, pl, pm, c) for c in cross):
                         count += 1
                         if count >= max_count:
                             return count
@@ -83,10 +142,10 @@ def count_solutions(n, use_motives, clues, statements=None, max_count=2):
 
     valid_pairs = 0
     for liar in range(n):
-        for pw in all_w:
-            for pl in all_l:
-                for pm in all_m:
-                    if not all(eval_relation(pw, pl, pm, c) for c in clues):
+        for pw in filt_w:
+            for pl in filt_l:
+                for pm in filt_m:
+                    if not all(eval_relation(pw, pl, pm, c) for c in cross):
                         continue
                     ok = True
                     for s_idx, stmt in enumerate(statements):
@@ -131,9 +190,49 @@ def format_clue_text(clue, suspects, weapons, locations, motives, use_cipher=Fal
     elif t == "NEQ_SM":
         txt = f"{suspects[clue['s']]['name']} had no desire {motives[clue['m']]['text']}."
     elif t == "ATTR_SL":
-        txt = f"A witness saw someone with {clue['val'].lower()} {clue['attr']} in {locations[clue['l']]['name']}."
+        attr = clue["attr"]
+        val = clue["val"].lower()
+        if attr == "handed":
+            txt = f"A witness saw a {val}-handed suspect in {locations[clue['l']]['name']}."
+        elif attr == "height":
+            txt = f"A {val} suspect was spotted inside {locations[clue['l']]['name']}."
+        else:
+            txt = f"A witness saw someone with {val} {attr} in {locations[clue['l']]['name']}."
+    elif t == "ATTR_SW":
+        attr = clue["attr"]
+        val = clue["val"].lower()
+        if attr == "handed":
+            txt = f"A {val}-handed suspect was seen carrying the {weapons[clue['w']]['name']}."
+        elif attr == "height":
+            txt = f"A {val} suspect was seen with the {weapons[clue['w']]['name']}."
+        else:
+            txt = f"Someone with {val} {attr} handled the {weapons[clue['w']]['name']}."
     elif t == "ATTR_WL":
         txt = f"Forensics detected a {clue['val'].lower()} {clue['attr']} item inside {locations[clue['l']]['name']}."
+    elif t == "ATTR_SETTING_S":
+        txt = f"{suspects[clue['s']]['name']} was spotted {clue['val'].lower()}."
+    elif t == "ATTR_SW_TRAIT":
+        s_desc = f"{clue['s_val'].lower()} {clue['s_attr']}" if clue["s_attr"] in ("hair", "eyes") else f"{clue['s_val'].lower()}"
+        txt = f"The suspect with {s_desc} had a {clue['w_val'].lower()} {clue['w_attr']} weapon."
+    elif t == "ATTR_SL_TRAIT":
+        s_desc = f"{clue['s_val'].lower()} {clue['s_attr']}" if clue["s_attr"] in ("hair", "eyes") else f"{clue['s_val'].lower()}"
+        if clue["l_attr"] == "setting":
+            txt = f"Someone with {s_desc} was spotted {clue['l_val'].lower()}."
+        else:
+            txt = f"Someone with {s_desc} was in a place described as {clue['l_val'].lower()}."
+    elif t == "ATTR_WL_TRAIT":
+        if clue["l_attr"] == "setting":
+            txt = f"A {clue['w_val'].lower()} {clue['w_attr']} weapon was found {clue['l_val'].lower()}."
+        else:
+            txt = f"A {clue['w_val'].lower()} {clue['w_attr']} weapon turned up in a place described as {clue['l_val'].lower()}."
+    elif t == "ATTR_SM_TRAIT":
+        s_desc = f"{clue['s_val'].lower()} {clue['s_attr']}" if clue["s_attr"] in ("hair", "eyes") else f"{clue['s_val'].lower()}"
+        txt = f"The suspect with {s_desc} was driven by {motives[clue['m']]['sentiment']}."
+    elif t == "SAME_HEIGHT_LOC":
+        n1 = suspects[clue["s1"]]["name"]
+        n2 = suspects[clue["s2"]]["name"]
+        loc_name = locations[clue["l"]]["name"]
+        txt = f"The suspects of the same height ({clue['height']}) were {n1} and {n2}; one of them was in {loc_name}."
     else:
         txt = ""
 
@@ -185,34 +284,122 @@ def generate_puzzle(difficulty="easy"):
     random.shuffle(gt_m)
     murderer = random.randrange(n)
 
-    candidates = []
+    direct_candidates = []
     for s in range(n):
         for w in range(n):
-            candidates.append({"type": "EQ_SW" if gt_w[s] == w else "NEQ_SW", "s": s, "w": w})
+            direct_candidates.append({"type": "EQ_SW" if gt_w[s] == w else "NEQ_SW", "s": s, "w": w})
         for l in range(n):
-            candidates.append({"type": "EQ_SL" if gt_l[s] == l else "NEQ_SL", "s": s, "l": l})
+            direct_candidates.append({"type": "EQ_SL" if gt_l[s] == l else "NEQ_SL", "s": s, "l": l})
         if use_motives:
             for m in range(n):
-                candidates.append({"type": "EQ_SM" if gt_m[s] == m else "NEQ_SM", "s": s, "m": m})
+                direct_candidates.append({"type": "EQ_SM" if gt_m[s] == m else "NEQ_SM", "s": s, "m": m})
     for w in range(n):
         for l in range(n):
             s_owner = gt_w.index(w)
-            candidates.append({"type": "EQ_WL" if gt_l[s_owner] == l else "NEQ_WL", "w": w, "l": l})
+            direct_candidates.append({"type": "EQ_WL" if gt_l[s_owner] == l else "NEQ_WL", "w": w, "l": l})
 
+    # Trait & meta clue candidates
+    trait_candidates = []
     hair_vals = [s["hair"] for s in suspects]
+    eye_vals = [s["eyes"] for s in suspects]
+    height_vals = [s["height"] for s in suspects]
+    hand_vals = [s["handed"] for s in suspects]
     mat_vals = [w["material"] for w in weapons]
+    wtype_vals = [w["type"] for w in weapons]
+    weight_vals = [w["weight"] for w in weapons]
+    setting_vals = [l["setting"] for l in locations]
+    vibe_vals = [l["vibe"] for l in locations]
+
+    s_attrs = [
+        ("hair", hair_vals),
+        ("eyes", eye_vals),
+        ("height", height_vals),
+        ("handed", hand_vals),
+    ]
+    w_attrs = [
+        ("material", mat_vals),
+        ("type", wtype_vals),
+        ("weight", weight_vals),
+    ]
+
     for l in range(n):
         s_at_l = gt_l.index(l)
         w_at_l = gt_w[s_at_l]
-        if hair_vals.count(hair_vals[s_at_l]) in (1, 2):
-            candidates.append({
-                "type": "ATTR_SL", "attr": "hair", "val": hair_vals[s_at_l],
-                "l": l, "suspect_attr": hair_vals
+        for attr_name, vals in s_attrs:
+            if vals.count(vals[s_at_l]) in (1, 2):
+                trait_candidates.append({
+                    "type": "ATTR_SL", "attr": attr_name, "val": vals[s_at_l],
+                    "l": l, "suspect_attr": vals
+                })
+        for attr_name, vals in w_attrs:
+            if vals.count(vals[w_at_l]) in (1, 2):
+                trait_candidates.append({
+                    "type": "ATTR_WL", "attr": attr_name, "val": vals[w_at_l],
+                    "l": l, "weapon_attr": vals
+                })
+
+    for s in range(n):
+        w_s = gt_w[s]
+        l_s = gt_l[s]
+        # Suspect trait -> weapon name
+        for attr_name, vals in s_attrs:
+            if vals.count(vals[s]) in (1, 2):
+                trait_candidates.append({
+                    "type": "ATTR_SW", "attr": attr_name, "val": vals[s],
+                    "w": w_s, "suspect_attr": vals
+                })
+        # Suspect name -> location setting
+        if setting_vals.count(setting_vals[l_s]) in (1, 2):
+            trait_candidates.append({
+                "type": "ATTR_SETTING_S", "s": s, "val": setting_vals[l_s],
+                "loc_attr": setting_vals
             })
-        if mat_vals.count(mat_vals[w_at_l]) in (1, 2):
-            candidates.append({
-                "type": "ATTR_WL", "attr": "material", "val": mat_vals[w_at_l],
-                "l": l, "weapon_attr": mat_vals
+        # Suspect trait -> weapon trait (e.g. hazel eyes + metal weapon)
+        for sa_name, svals in s_attrs[:2]:  # hair, eyes
+            for wa_name, wvals in w_attrs[:2]:  # material, type
+                if svals.count(svals[s]) == 1 and wvals.count(wvals[w_s]) == 1:
+                    trait_candidates.append({
+                        "type": "ATTR_SW_TRAIT",
+                        "s_attr": sa_name, "s_val": svals[s], "suspect_attr": svals,
+                        "w_attr": wa_name, "w_val": wvals[w_s], "weapon_attr": wvals,
+                    })
+        # Suspect trait -> location setting/vibe
+        for sa_name, svals in s_attrs[:2]:
+            if svals.count(svals[s]) == 1 and setting_vals.count(setting_vals[l_s]) in (1, 2):
+                trait_candidates.append({
+                    "type": "ATTR_SL_TRAIT",
+                    "s_attr": sa_name, "s_val": svals[s], "suspect_attr": svals,
+                    "l_attr": "setting", "l_val": setting_vals[l_s], "loc_attr": setting_vals,
+                })
+        # Weapon trait -> location vibe
+        if wtype_vals.count(wtype_vals[w_s]) == 1 and vibe_vals.count(vibe_vals[l_s]) == 1:
+            trait_candidates.append({
+                "type": "ATTR_WL_TRAIT",
+                "w_attr": "type", "w_val": wtype_vals[w_s], "weapon_attr": wtype_vals,
+                "l_attr": "vibe", "l_val": vibe_vals[l_s], "loc_attr": vibe_vals,
+            })
+        # Suspect trait -> motive (Medium & Hard)
+        if use_motives:
+            for sa_name, svals in s_attrs[:2]:
+                if svals.count(svals[s]) == 1:
+                    trait_candidates.append({
+                        "type": "ATTR_SM_TRAIT",
+                        "s_attr": sa_name, "s_val": svals[s], "suspect_attr": svals,
+                        "m": gt_m[s],
+                    })
+
+    # Same-height meta clue when 2+ suspects share a height
+    by_height = {}
+    for s_idx, h in enumerate(height_vals):
+        by_height.setdefault(h, []).append(s_idx)
+    for h, group in by_height.items():
+        if len(group) >= 2:
+            s1, s2 = group[0], group[1]
+            trait_candidates.append({
+                "type": "SAME_HEIGHT_LOC",
+                "s1": s1, "s2": s2,
+                "height": h,
+                "l": gt_l[s1],
             })
 
     statements = None
@@ -228,21 +415,29 @@ def generate_puzzle(difficulty="easy"):
                 stmt_text = f"I was in {locations[target_l]['name']} the whole time."
             statements.append({"suspect": suspects[s]["name"], "text": stmt_text, "logic": stmt_logic})
 
-    random.shuffle(candidates)
+    # Seed with a few trait clues first so puzzles always have a mix of direct + indirect clues
+    random.shuffle(trait_candidates)
+    random.shuffle(direct_candidates)
+    candidates = trait_candidates[:4] + direct_candidates + trait_candidates[4:]
+
     selected = []
     for c in candidates:
         selected.append(c)
-        if len(selected) >= (10 if n == 3 else 18):
+        if len(selected) >= (8 if n == 3 else 14):
             if count_solutions(n, use_motives, selected, statements) == 1:
                 break
 
-    random.shuffle(selected)
+    # Try removing direct clues before trait clues so trait clues survive minimization
+    direct_in_sel = [c for c in selected if c in direct_candidates]
+    trait_in_sel = [c for c in selected if c not in direct_candidates]
+    random.shuffle(direct_in_sel)
     minimized = selected[:]
-    for c in list(minimized):
+    for c in direct_in_sel + trait_in_sel:
         trial = [x for x in minimized if x is not c]
         if count_solutions(n, use_motives, trial, statements) == 1:
             minimized = trial
 
+    random.shuffle(minimized)
     clue_texts = []
     for idx, c in enumerate(minimized):
         use_cipher = (difficulty in ("medium", "hard") and idx == len(minimized) - 1)
@@ -260,7 +455,7 @@ def generate_puzzle(difficulty="easy"):
         "motive": motives[gt_m[murderer]]["text"] if use_motives else None,
         "sentiment": motives[gt_m[murderer]]["sentiment"] if use_motives else None,
     }
-    ACTIVE_PUZZLES[puzzle_id] = solution
+    store_puzzle(puzzle_id, solution)
 
     return {
         "id": puzzle_id,
