@@ -409,10 +409,7 @@ def generate_puzzle(difficulty="easy"):
             is_murderer = (s == murderer)
             target_l = gt_l[s] if not is_murderer else (gt_l[s] + 1) % n
             stmt_logic = {"type": "EQ_SL", "s": s, "l": target_l}
-            if is_murderer:
-                stmt_text = f"I was in {locations[target_l]['name']} the whole time!"
-            else:
-                stmt_text = f"I was in {locations[target_l]['name']} the whole time."
+            stmt_text = f"I was in {locations[target_l]['name']} the whole time."
             statements.append({"suspect": suspects[s]["name"], "text": stmt_text, "logic": stmt_logic})
 
     # Seed with a few trait clues first so puzzles always have a mix of direct + indirect clues
@@ -421,11 +418,17 @@ def generate_puzzle(difficulty="easy"):
     candidates = trait_candidates[:4] + direct_candidates + trait_candidates[4:]
 
     selected = []
+    sol_count = 0
     for c in candidates:
         selected.append(c)
-        if len(selected) >= (8 if n == 3 else 14):
-            if count_solutions(n, use_motives, selected, statements) == 1:
+        if len(selected) >= (6 if n == 3 else 10):
+            sol_count = count_solutions(n, use_motives, selected, statements)
+            if sol_count == 1:
                 break
+
+    # Safety net: if this random batch still had >1 solution, regenerate cleanly
+    if sol_count != 1:
+        return generate_puzzle(difficulty)
 
     # Try removing direct clues before trait clues so trait clues survive minimization
     direct_in_sel = [c for c in selected if c in direct_candidates]
